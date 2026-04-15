@@ -26,6 +26,11 @@ def render(result: SupportRequestResult) -> None:
     if result.recommended_next_action and result.recommended_next_action.strip():
         _write_field("Next", result.recommended_next_action)
 
+    if result.mcp_actions:
+        write_section_title("MCP Tools Called", COLOR_CYAN)
+        for mcp_act in result.mcp_actions:
+            write_colored_line(f"  [{mcp_act.tool}] {mcp_act.result_summary}", COLOR_GRAY)
+
     write_section_title("Customer-Facing Response", COLOR_GREEN)
     write_colored_line(result.customer_facing_response, COLOR_YELLOW)
 
