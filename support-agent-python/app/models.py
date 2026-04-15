@@ -33,6 +33,12 @@ class ActionTaken(Enum):
 
 
 @dataclass(frozen=True)
+class McpAction:
+    tool: str
+    result_summary: str
+
+
+@dataclass(frozen=True)
 class SupportRequestResult:
     intent: Intent
     sentiment: Sentiment
@@ -41,3 +47,4 @@ class SupportRequestResult:
     action_taken: ActionTaken
     customer_facing_response: str
     recommended_next_action: str | None
+    mcp_actions: list[McpAction] | None = None

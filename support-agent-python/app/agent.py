@@ -1,11 +1,13 @@
 import os
 
 from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
 from agent_framework.openai import OpenAIChatCompletionClient
 
 
-def create_client() -> OpenAIChatCompletionClient:
-    """Create an LLM client. Tries Azure OpenAI first, falls back to LM Studio."""
+def create_client() -> OpenAIChatCompletionClient | AnthropicClient:
+    """Create an LLM client. Tries Azure OpenAI → Anthropic Claude → local LM Studio."""
+    # 1. Azure OpenAI
     azure_endpoint = os.getenv("AZURE_OPENAI_ENDPOINT", "").strip()
     azure_key = os.getenv("AZURE_OPENAI_API_KEY", "").strip()
     azure_model = os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME", "").strip()
@@ -18,13 +20,25 @@ def create_client() -> OpenAIChatCompletionClient:
             api_key=azure_key,
         )
 
+    # 2. Anthropic Claude
+    anthropic_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
+    anthropic_model = os.getenv("ANTHROPIC_MODEL", "").strip()
+
+    if anthropic_key and anthropic_model:
+        print(f"[LLM] Using Anthropic Claude ({anthropic_model})")
+        return AnthropicClient(
+            api_key=anthropic_key,
+            model=anthropic_model,
+        )
+
+    # 3. Local fallback (LM Studio)
     fallback_url = os.getenv("FALLBACK_LLM_BASE_URL", "http://localhost:1234/v1").strip()
     fallback_key = os.getenv("FALLBACK_LLM_API_KEY", "lm-studio").strip()
     fallback_model = os.getenv("FALLBACK_LLM_MODEL", "gemma-4-31b-it").strip()
 
     if not fallback_url:
         raise RuntimeError(
-            "No LLM provider configured. Set Azure OpenAI vars or FALLBACK_LLM_* vars in .env."
+            "No LLM provider configured. Set Azure OpenAI, ANTHROPIC_*, or FALLBACK_LLM_* vars in .env."
         )
 
     print(f"[LLM] Using local LM Studio ({fallback_model} at {fallback_url})")
@@ -35,7 +49,7 @@ def create_client() -> OpenAIChatCompletionClient:
     )
 
 
-def create_classifier_agent(client: OpenAIChatCompletionClient) -> Agent:
+def create_classifier_agent(client: OpenAIChatCompletionClient | AnthropicClient) -> Agent:
     instructions = """You are a customer support message classifier. Your ONLY job is to analyze the customer message and output a JSON classification. Do NOT write a customer response.
 
 Analyze the message and output ONLY valid JSON (no markdown fences, no extra text) with these exact fields:
@@ -59,7 +73,7 @@ Be precise with intent. If the message is mostly venting with no clear actionabl
 
 
 def create_policy_advisor_agent(
-    client: OpenAIChatCompletionClient, handbook_text: str
+    client: OpenAIChatCompletionClient | AnthropicClient, handbook_text: str
 ) -> Agent:
     instructions = f"""You are a support policy advisor. You receive a customer message and its classification. Your job is to identify which company policies apply and what actions are allowed.
 
@@ -89,7 +103,7 @@ CRITICAL RULES:
     )
 
 
-def create_responder_agent(client: OpenAIChatCompletionClient) -> Agent:
+def create_responder_agent(client: OpenAIChatCompletionClient | AnthropicClient) -> Agent:
     instructions = """You are a customer support responder. You receive the customer's original message, the classification, the policy advice, and the determined action. Write the customer-facing response.
 
 RULES:
@@ -112,7 +126,7 @@ Output ONLY the customer-facing response text. No JSON, no labels, no metadata."
 
 
 def create_reviewer_agent(
-    client: OpenAIChatCompletionClient, handbook_text: str
+    client: OpenAIChatCompletionClient | AnthropicClient, handbook_text: str
 ) -> Agent:
     instructions = f"""You are a senior support quality reviewer. You receive a draft customer response along with the original message, classification, and policy advice. Your job is to review the draft for accuracy and tone.
 
